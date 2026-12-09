@@ -98,6 +98,17 @@ The token is `base64url(claims) . "." . hex(hmac_sha256(secret, base64url(claims
 | `idle_timeout`, `max_duration` | Seconds before the bridge closes the session |
 | `callback` | Where the bridge reports the end of the session |
 
+The browser opens a WebSocket to the ticket's `url`; the bridge serves it on any path but `/healthz`. It refuses before the upgrade with 401 for a bad, expired or reused token, 403 for an origin it doesn't allow, 429 for too many sessions and 503 while it shuts down. Then:
+
+| Direction | Frame | Content |
+|---|---|---|
+| browser → bridge | binary | Keystrokes, as UTF-8 (xterm.js `onData`) |
+| browser → bridge | text | `{"type":"resize","cols":120,"rows":40}`, first, then on every resize (xterm.js `onResize`) |
+| bridge → browser | binary | The terminal's output |
+| bridge → browser | text | `{"type":"exit","reason":"exited","exit_code":0}`, once, before the bridge closes the WebSocket with 1000 |
+
+Send the size first: the bridge waits a second for it and opens the terminal at 80x24 otherwise. A message is at most 64 KiB. `@xterm/addon-attach` sends keystrokes as text frames, so glue xterm.js to the WebSocket yourself.
+
 When a session ends, the bridge posts `{"reason": "exited|disconnected|idle_timeout|max_duration|error", "exit_code": 0}` to `callback`, with the header `X-Terminal-Signature: hex(hmac_sha256(secret, "{jti}.{body}"))`. Retried reports keep the first one.
 
 ## Changelog

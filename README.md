@@ -43,7 +43,62 @@ php artisan migrate
 
 ## Usage
 
-<!-- Add a basic usage example here. -->
+Laravel never holds a terminal open. It authorizes the user, logs the session and signs a short-lived ticket. The browser hands that ticket to a separate bridge, which opens the shell over SSH and streams it over a WebSocket.
+
+Set the bridge's address and a secret the bridge shares:
+
+```dotenv
+TERMINAL_BRIDGE_URL=wss://example.com/terminal
+TERMINAL_SECRET= # openssl rand -hex 32
+```
+
+Nobody gets a terminal until you define the `openTerminal` ability:
+
+```php
+use Foxws\Terminal\TerminalTarget;
+use Illuminate\Support\Facades\Gate;
+
+Gate::define('openTerminal', fn (User $user, TerminalTarget $target): bool => $user->isAdmin());
+```
+
+Then issue a ticket for a target and give its URL to the browser:
+
+```php
+use Foxws\Terminal\Facades\Terminal;
+use Foxws\Terminal\TerminalTarget;
+
+$ticket = Terminal::issue(
+    new TerminalTarget(
+        label: 'web on production',
+        host: 'pods.example.com',
+        user: 'pods',
+        hostKey: 'ssh-ed25519 AAAA…', // the host's key from known_hosts
+        command: ['podman', 'exec', '-it', 'systemd-web', 'sh'], // empty for a login shell
+    ),
+    $request->user(),
+    $request->ip(),
+);
+
+return ['url' => $ticket->url, 'expires_at' => $ticket->expiresAt];
+```
+
+A ticket can be used once, within `ticket_ttl` seconds. Every ticket adds a row to `terminal_sessions` (the `TerminalSession` model): who opened which target, from where, and, once the bridge reports it, when and why the session closed.
+
+### The bridge contract
+
+The token is `base64url(claims) . "." . hex(hmac_sha256(secret, base64url(claims)))`. Its claims are:
+
+| Claim | Meaning |
+|---|---|
+| `v` | Contract version, `1` |
+| `jti` | The session's ID. The bridge accepts each one once |
+| `sub` | The user's ID |
+| `iat`, `exp` | Issued and expires, as Unix timestamps |
+| `target` | `host`, `port`, `user`, `host_key` (pinned) and `command` (a list, empty for a login shell) |
+| `idle_timeout`, `max_duration` | Seconds before the bridge closes the session |
+| `callback` | Where the bridge reports the end of the session |
+
+When a session ends, the bridge posts `{"reason": "exited|disconnected|idle_timeout|max_duration|error", "exit_code": 0}` to `callback`, with the header `X-Terminal-Signature: hex(hmac_sha256(secret, "{jti}.{body}"))`. Retried reports keep the first one.
 
 ## Changelog
 

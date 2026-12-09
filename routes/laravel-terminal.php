@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
-// use Illuminate\Support\Facades\Route;
+use Foxws\Terminal\Http\Controllers\CloseTerminalSessionController;
+use Illuminate\Support\Facades\Route;
 
-// Route::get('laravel-terminal', fn () => 'Terminal placeholder route.')->name('laravel-terminal.placeholder');
+Route::post(config()->string('laravel-terminal.route_prefix').'/{session}/closed', CloseTerminalSessionController::class)
+    ->name('terminal.sessions.closed');

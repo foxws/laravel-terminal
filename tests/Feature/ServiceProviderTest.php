@@ -13,5 +13,5 @@ it('returns the same instance from the container', function () {
 });
 
 it('merges the package config', function () {
-    expect(config('laravel-terminal.placeholder'))->toBe('default');
+    expect(config('laravel-terminal.ability'))->toBe('openTerminal');
 });
